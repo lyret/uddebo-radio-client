@@ -28,10 +28,11 @@
 			const { error } = await authenticationStore.signIn(email, password);
 
 			if (error) {
-				if (error.message?.includes("User already registered")) {
-					toast.error("Den här e-postadressen är redan registrerad. Vänligen logga in istället.");
-				} else if (error.message?.includes("Invalid login credentials")) {
+				const status = (error as { status?: number }).status;
+				if (status === 400) {
 					toast.error("Ogiltig e-post eller lösenord. Vänligen kontrollera dina uppgifter.");
+				} else if (status === 0) {
+					toast.error("Kunde inte nå servern. Försök igen om en stund.");
 				} else {
 					toast.error(error.message || "Ett fel uppstod");
 				}

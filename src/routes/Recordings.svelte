@@ -12,11 +12,11 @@
 		Upload,
 	} from "lucide-svelte";
 	import { toast } from "svelte-sonner";
-	import type { Recording } from "@/api";
+	import type { Recording, RecordingType } from "@/api";
 	import Layout from "@/components/Layout.svelte";
 	import RecordingEditorModal from "@/modals/RecordingEditorModal.svelte";
 	import RecordingsBatchUploadModal from "@/modals/RecordingsBatchUploadModal.svelte";
-	import { supabase } from "@/api";
+	import { listRecordings } from "@/api";
 	import { getAllSwedishRecordingTypes, getSwedishRecordingType } from "@/api/lang";
 	import { recordingsUIState } from "@/api/ui";
 
@@ -36,23 +36,11 @@
 
 	async function loadRecordings() {
 		try {
-			let query = supabase.from("recordings").select("*");
-
-			// Apply filter based on okey_at status
-			if ($recordingsUIState.filterStatus === "ok") {
-				query = query.not("okey_at", "is", null);
-			} else if ($recordingsUIState.filterStatus === "not_ok") {
-				query = query.is("okey_at", null);
-			}
-			// 'all' shows everything without filter
-
-			// Apply type filter
-			if ($recordingsUIState.filterType !== "all") {
-				query = query.eq("type", $recordingsUIState.filterType);
-			}
-
-			const { data, error } = await query.order($recordingsUIState.sortField, {
-				ascending: $recordingsUIState.sortOrder === "asc",
+			const { data, error } = await listRecordings({
+				status: $recordingsUIState.filterStatus,
+				type: $recordingsUIState.filterType as RecordingType | "all",
+				sortField: $recordingsUIState.sortField,
+				sortOrder: $recordingsUIState.sortOrder,
 			});
 
 			if (error) throw error;

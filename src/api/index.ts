@@ -4,9 +4,10 @@ export { getDateFromFilename, getFilenameWithDate, getOriginalFilename } from ".
 export { broadcastScheduleStore, currentRecording, nextRecording } from "./broadcast";
 export * from "./audioConverter";
 export * from "./upload";
-export * from "./supabase";
+export * from "./pocketbase";
 export * from "./ui";
 export * from "./recordingOperations";
+export * from "./programOperations";
 export * from "./audioProcessing";
 export * from "./audioNormalization";
 export * from "./fileUpload";

@@ -2,8 +2,8 @@
 	import { Upload, Music, Image, ChevronDown, ChevronUp, Info } from "lucide-svelte";
 	import { toast } from "svelte-sonner";
 	import {
-		uploadAudioFile,
-		uploadCoverImage,
+		prepareAudioFile,
+		currentUserId,
 		createRecording,
 		validateImageFile,
 		formatFileSize,
@@ -11,8 +11,7 @@
 	} from "@/api";
 	import { needsAudioConversion } from "@/api/audioConverter";
 	import { getAllSwedishRecordingTypes } from "@/api/lang";
-	import { supabase } from "@/api/supabase";
-	import type { RecordingType } from "@/api/supabase/types";
+	import type { RecordingType } from "@/api/pocketbase";
 
 	let uploading = false;
 	let selectedFile: File | null = null;
@@ -76,55 +75,37 @@
 		uploading = true;
 
 		try {
-			// Get current user
-			const {
-				data: { user },
-			} = await supabase.auth.getUser();
-
-			// Upload audio file
-			const audioResult = await uploadAudioFile({
+			// Prepare the audio file, converting it if needed
+			const audioResult = await prepareAudioFile({
 				file: selectedFile,
-				bucket: "recordings",
 				showProgress: true,
 				autoConvert: true,
 				maxSizeMB: 50,
 			});
 
-			// Upload cover if provided
-			let coverUrl = null;
-			if (selectedCoverFile) {
-				try {
-					coverUrl = await uploadCoverImage(selectedCoverFile, "cover_images", "");
-				} catch (error) {
-					console.error("Cover upload error:", error);
-					toast.warning("Omslagsbilden kunde inte laddas upp");
-				}
-			}
-
-			// Create recording in database
+			// Create recording in database, uploading the files with it
+			toast.loading("Laddar upp ljudfil...", { id: "audio-upload" });
 			const now = new Date().toISOString();
-			const { data, error } = await createRecording({
+			const { error } = await createRecording({
 				title: title.trim(),
 				author: author.trim() || null,
 				description: description.trim() || null,
 				type,
 				link_out_url: linkOutUrl.trim() || null,
-				cover_url: coverUrl,
-				file_url: audioResult.url,
+				file: audioResult.file,
+				...(selectedCoverFile ? { cover: selectedCoverFile } : {}),
 				file_size: audioResult.file.size,
 				duration: audioResult.duration || 0,
 				uploaded_filename:
 					audioResult.wasConverted && audioResult.originalFile
 						? getFilenameWithDate(new File([new Blob()], audioResult.originalFile.name))
 						: getFilenameWithDate(audioResult.file),
-				uploaded_by: user?.id || null,
+				uploaded_by: currentUserId(),
 				uploaded_at: now,
 				edited_at: now,
-				edited_by: user?.id || null,
-				captions_url: null,
-				okey_at: null,
-				okey_by: null,
+				edited_by: currentUserId(),
 			});
+			toast.dismiss("audio-upload");
 
 			if (error) throw error;
 

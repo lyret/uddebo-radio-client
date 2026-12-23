@@ -3,7 +3,7 @@
 	import { Download, CheckCircle, AlertCircle } from "lucide-svelte";
 	import { formatFileSize } from "@/api/upload";
 	import { formatDuration } from "@/api/audioProcessing";
-	import type { Recording } from "@/api/supabase/types";
+	import type { Recording } from "@/api/pocketbase";
 	import {
 		extractAudioMetadata,
 		formatSampleRate,

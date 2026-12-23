@@ -1,9 +1,9 @@
 import type { Readable } from "svelte/store";
-import type { BroadcastProgram } from "./supabase/types";
+import type { BroadcastProgram } from "./pocketbase";
 import Emittery from "emittery";
 import { readable, derived, writable, get } from "svelte/store";
 import { effectiveDateTime } from "./datetime";
-import { supabase } from "./supabase";
+import { pb, toBroadcastProgram, toRecording } from "./pocketbase";
 
 const DEFAULT_COVER_URL = "/default-cover.jpg";
 
@@ -92,18 +92,16 @@ function createBroadcastScheduleStore(): Readable<PlayableBroadcast> {
 			// Fetch program data once
 			(async () => {
 				try {
-					const { data, error } = await supabase
-						.from("broadcast_programs")
-						.select("*")
-						.eq("is_active", true)
-						.order("created_at", { ascending: false })
-						.limit(1)
-						.single();
+					// Fetch the most recently created active program
+					const { items } = await pb.collection("broadcast_programs").getList(1, 1, {
+						filter: "is_active = true",
+						sort: "-created_at",
+						skipTotal: true,
+					});
+					const data = items.length ? toBroadcastProgram(items[0]) : null;
 
 					if (cancelled) {
 						return;
-					} else if (error) {
-						throw error;
 					} else if (!data) {
 						throw new Error("No active broadcast program found");
 					} else {
@@ -112,7 +110,7 @@ function createBroadcastScheduleStore(): Readable<PlayableBroadcast> {
 
 						// Parse recordings with calculated dates
 						const { recordings, endTime } = await _parseRecordings(
-							data.recordings as Array<string>,
+							data.recordings,
 							data,
 							startTime
 						);
@@ -160,7 +158,7 @@ function createBroadcastScheduleStore(): Readable<PlayableBroadcast> {
 
 /**
  * The broadcast schedule store instance.
- * Maintains a list of scheduled recordings from the active broadcast program in Supabase.
+ * Maintains a list of scheduled recordings from the active broadcast program in PocketBase.
  */
 export const broadcastScheduleStore = createBroadcastScheduleStore();
 
@@ -439,15 +437,16 @@ async function _parseRecordings(
 		// Extract unique IDs from the array
 		const uniqueIds = [...new Set(recordingsIds.map((id) => String(id)))];
 
-		// Fetch recording data from Supabase
-		const { data: recordingsData, error } = await supabase
-			.from("recordings")
-			.select("*")
-			.in("id", uniqueIds);
-		if (error) {
-			throw new Error(`Failed to fetch recordings: ${error.message}`);
+		// Fetch recording data from PocketBase, in batches to keep the filter short
+		const recordingsData = [];
+		for (let i = 0; i < uniqueIds.length; i += 50) {
+			const batch = uniqueIds.slice(i, i + 50);
+			const records = await pb.collection("recordings").getFullList({
+				filter: batch.map((id) => pb.filter("id = {:id}", { id })).join(" || "),
+			});
+			recordingsData.push(...records.map(toRecording));
 		}
-		if (!recordingsData || recordingsData.length === 0) {
+		if (recordingsData.length === 0) {
 			throw new Error("No recordings found for the provided IDs");
 		}
 		const recordingsRecord = new Map(recordingsData.map((rec) => [String(rec.id), rec]));

@@ -1,10 +1,9 @@
 /**
  * File upload utilities
- * Handles file validation and upload operations for captions and other files
+ * Handles file validation for captions and other files, the files are
+ * uploaded by saving them on a recording or program
  */
 
-import { supabase } from "./supabase";
-import { getFilenameWithDate } from "./filename";
 
 /**
  * Valid caption file types
@@ -68,46 +67,6 @@ export function validateImageFile(file: File): { valid: boolean; error?: string 
 
 	return { valid: true };
 }
-
-/**
- * Uploads a captions file to Supabase storage
- */
-export async function uploadCaptionsFile(
-	file: File,
-	recordingId: number
-): Promise<{ url: string | null; error: Error | null }> {
-	try {
-		// Validate file
-		const validation = validateCaptionFile(file);
-		if (!validation.valid) {
-			throw new Error(validation.error);
-		}
-
-		const fileExt = `.${file.name.split(".").pop()}`;
-		const timestamp = Date.now();
-		const fileName = `${recordingId}_${timestamp}${fileExt}`;
-
-		// Upload to storage
-		const { error: uploadError } = await supabase.storage.from("captions").upload(fileName, file, {
-			contentType: file.type || "text/plain",
-		});
-
-		if (uploadError) throw uploadError;
-
-		// Get public URL
-		const { data: urlData } = supabase.storage.from("captions").getPublicUrl(fileName);
-
-		return { url: urlData.publicUrl, error: null };
-	} catch (error) {
-		console.error("Error uploading captions file:", error);
-		return {
-			url: null,
-			error: error instanceof Error ? error : new Error("Failed to upload captions file"),
-		};
-	}
-}
-
-// deleteStorageFile is exported from upload.ts
 
 /**
  * Gets file metadata from a File object

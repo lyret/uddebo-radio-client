@@ -1,6 +1,6 @@
-import type { User } from "./supabase";
+import type { User } from "./pocketbase";
 import { writable, derived } from "svelte/store";
-import { supabase } from "./supabase";
+import { pb } from "./pocketbase";
 
 export const authenticationStore = _createAuthStore();
 
@@ -18,7 +18,8 @@ export const isAdmin = derived(isAuthenticated, ($isAuthenticated) => $isAuthent
  * Auth store for managing user authentication state
  */
 function _createAuthStore() {
-	const { subscribe, set } = writable<User | null>(null);
+	const currentUser = () => (pb.authStore.isValid ? pb.authStore.record : null);
+	const { subscribe, set } = writable<User | null>(currentUser());
 
 	return {
 		subscribe,
@@ -26,40 +27,45 @@ function _createAuthStore() {
 		 * Initialize the auth store and set up listeners
 		 */
 		initialize: async () => {
-			// Get initial session
-			const {
-				data: { user },
-			} = await supabase.auth.getUser();
-			set(user);
-
 			// Listen for auth changes
-			const {
-				data: { subscription },
-			} = supabase.auth.onAuthStateChange((_event, session) => {
-				set(session?.user ?? null);
-			});
+			const unsubscribe = pb.authStore.onChange(() => set(currentUser()));
+
+			// Verify the stored session with the server and refresh the token,
+			// a session that is no longer accepted is cleared
+			if (pb.authStore.isValid) {
+				try {
+					await pb.collection("users").authRefresh();
+				} catch (error) {
+					const status = (error as { status?: number })?.status;
+					if (status === 401 || status === 403 || status === 404) {
+						pb.authStore.clear();
+					}
+				}
+			} else if (pb.authStore.token) {
+				pb.authStore.clear();
+			}
+			set(currentUser());
 
 			// Return cleanup function
-			return () => {
-				subscription.unsubscribe();
-			};
+			return unsubscribe;
 		},
 		/**
 		 * Sign in with email and password
 		 */
 		signIn: async (email: string, password: string) => {
-			const { error } = await supabase.auth.signInWithPassword({
-				email,
-				password,
-			});
-			return { error };
+			try {
+				await pb.collection("users").authWithPassword(email, password);
+				return { error: null };
+			} catch (error) {
+				return { error: error instanceof Error ? error : new Error("Failed to sign in") };
+			}
 		},
 		/**
 		 * Sign out the current user
 		 */
 		signOut: async () => {
-			const { error } = await supabase.auth.signOut();
-			return { error };
+			pb.authStore.clear();
+			return { error: null };
 		},
 	};
 }

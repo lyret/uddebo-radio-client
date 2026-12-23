@@ -2,7 +2,7 @@
 	import { createEventDispatcher, onMount } from "svelte";
 	import { Check, Trash2, X } from "lucide-svelte";
 	import { toast } from "svelte-sonner";
-	import type { Recording } from "@/api/supabase/types";
+	import type { Recording } from "@/api/pocketbase";
 	import {
 		updateRecording,
 		deleteRecording,
@@ -10,9 +10,7 @@
 		markRecordingAsNotOK,
 		deleteRecordingCover,
 		deleteRecordingCaptions,
-		uploadAudioFile,
-		uploadCoverImage,
-		uploadCaptionsFile,
+		prepareAudioFile,
 		trimAudioFile,
 		formatFileSize,
 	} from "@/api";
@@ -120,41 +118,10 @@
 		saving = true;
 		try {
 			const formData = event.detail;
-			let finalCoverUrl = coverUrl;
-			let finalCaptionsUrl = captionsUrl;
 
-			// Upload cover image if selected
-			if (formData.coverFile) {
-				uploadingCover = true;
-				try {
-					finalCoverUrl = await uploadCoverImage(formData.coverFile, "cover_images", "");
-				} catch (error) {
-					console.error("Cover upload error:", error);
-					toast.error("Kunde inte ladda upp omslagsbild");
-					return;
-				} finally {
-					uploadingCover = false;
-				}
-			}
-
-			// Upload captions file if selected
-			if (formData.captionsFile) {
-				uploadingCaptions = true;
-				try {
-					const { url, error: uploadError } = await uploadCaptionsFile(
-						formData.captionsFile,
-						recording.id
-					);
-					if (uploadError) throw uploadError;
-					finalCaptionsUrl = url;
-				} catch (error) {
-					console.error("Captions upload error:", error);
-					toast.error("Kunde inte ladda upp textfil");
-					return;
-				} finally {
-					uploadingCaptions = false;
-				}
-			}
+			// Selected cover and captions files are uploaded with the recording
+			uploadingCover = !!formData.coverFile;
+			uploadingCaptions = !!formData.captionsFile;
 
 			const updateData = {
 				title: formData.title.trim(),
@@ -162,8 +129,8 @@
 				description: formData.description.trim() || null,
 				type: formData.type,
 				link_out_url: formData.link_out_url?.trim() || null,
-				cover_url: finalCoverUrl || null,
-				captions_url: finalCaptionsUrl || null,
+				...(formData.coverFile ? { cover: formData.coverFile as File } : {}),
+				...(formData.captionsFile ? { captions: formData.captionsFile as File } : {}),
 			};
 
 			const { data, error } = await updateRecording(recording.id, updateData);
@@ -196,6 +163,8 @@
 			toast.error("Kunde inte spara ändringar");
 		} finally {
 			saving = false;
+			uploadingCover = false;
+			uploadingCaptions = false;
 		}
 	}
 
@@ -206,19 +175,17 @@
 		selectedAudioFile = event.detail.file;
 
 		try {
-			const uploadResult = await uploadAudioFile({
+			const prepared = await prepareAudioFile({
 				file: selectedAudioFile,
-				bucket: "recordings",
-				folder: "",
 				showProgress: true,
 				autoConvert: true,
 				maxSizeMB: 50,
 			});
 
 			const { data, error } = await updateRecording(recording.id, {
-				file_url: uploadResult.url,
-				file_size: uploadResult.file.size,
-				duration: uploadResult.duration,
+				file: prepared.file,
+				file_size: prepared.file.size,
+				duration: prepared.duration,
 			});
 
 			if (error) throw error;

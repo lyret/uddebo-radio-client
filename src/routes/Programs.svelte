@@ -16,7 +16,7 @@
 	import Layout from "@/components/Layout.svelte";
 	import ProgramEditorModal from "@/modals/ProgramEditorModal.svelte";
 	import ProgramRecordingsModal from "@/modals/ProgramRecordingsModal.svelte";
-	import { supabase } from "@/api";
+	import { listPrograms, updateProgram } from "@/api";
 	import { programsUIState } from "@/api/ui";
 
 	let programs: BroadcastProgram[] = [];
@@ -36,12 +36,10 @@
 
 	async function loadPrograms() {
 		try {
-			const { data, error } = await supabase
-				.from("broadcast_programs")
-				.select("*")
-				.order($programsUIState.sortField, {
-					ascending: $programsUIState.sortOrder === "asc",
-				});
+			const { data, error } = await listPrograms(
+				$programsUIState.sortField,
+				$programsUIState.sortOrder
+			);
 
 			if (error) throw error;
 			programs = data || [];
@@ -89,18 +87,7 @@
 
 	async function updateProgramActiveStatus(program: BroadcastProgram, isActive: boolean) {
 		try {
-			const {
-				data: { user },
-			} = await supabase.auth.getUser();
-
-			const { error } = await supabase
-				.from("broadcast_programs")
-				.update({
-					is_active: isActive,
-					edited_at: new Date().toISOString(),
-					edited_by: user?.id || null,
-				})
-				.eq("id", program.id);
+			const { error } = await updateProgram(program.id, { is_active: isActive });
 
 			if (error) throw error;
 

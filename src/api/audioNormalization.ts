@@ -5,7 +5,7 @@
 
 import { toast } from "svelte-sonner";
 import { convertAudioToMp3FromBlob } from "./audioConverter";
-import { uploadAudioFile } from "./upload";
+import { prepareAudioFile } from "./upload";
 import { updateRecording } from "./recordingOperations";
 import { normalizeAndEncode } from "./audioProcessing";
 import type { NormalizationOptions } from "./audioProcessing";
@@ -86,21 +86,19 @@ export async function normalizeRecordingAudio(
 			type: finalBlob.type,
 		});
 
-		// Upload the normalized audio
-		const uploadResult = await uploadAudioFile({
+		// Read the duration of the normalized audio
+		const prepared = await prepareAudioFile({
 			file: normalizedFile,
-			bucket: "recordings",
-			folder: "",
 			showProgress: showProgress,
 			autoConvert: false, // Already converted
 			maxSizeMB: 50,
 		});
 
-		// Update the recording with new audio URL
+		// Replace the audio file of the recording
 		const { data, error } = await updateRecording(recording.id, {
-			file_url: uploadResult.url,
-			file_size: uploadResult.file.size,
-			duration: uploadResult.duration,
+			file: prepared.file,
+			file_size: prepared.file.size,
+			duration: prepared.duration,
 		});
 
 		if (error) throw error;

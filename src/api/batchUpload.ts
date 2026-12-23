@@ -3,11 +3,12 @@
  * Handles multiple file uploads with progress tracking
  */
 
-import { supabase } from "./supabase";
-import { uploadAudioFile } from "./upload";
+import { currentUserId } from "./pocketbase";
+import { prepareAudioFile } from "./upload";
+import { createRecording } from "./recordingOperations";
 import { getFilenameWithDate } from "./filename";
 import { getAudioDuration } from "./audioProcessing";
-import type { Recording, RecordingType } from "./supabase/types";
+import type { Recording, RecordingType } from "./pocketbase";
 
 /**
  * Upload item interface for batch uploads
@@ -84,54 +85,41 @@ export async function uploadBatchItem(
 	onProgress?: (progress: number) => void
 ): Promise<UploadResult> {
 	try {
-		// Get current user
-		const {
-			data: { user },
-		} = await supabase.auth.getUser();
-
 		// Report initial progress
 		onProgress?.(10);
 
-		// Upload audio file with automatic conversion if needed
-		const uploadResult = await uploadAudioFile({
+		// Prepare the audio file, converting it if needed
+		const prepared = await prepareAudioFile({
 			file: item.file,
-			bucket: "recordings",
-			folder: "",
 			showProgress: false,
 			autoConvert: true,
 			maxSizeMB: 50,
 		});
 
-		// Report upload complete
+		// Report preparation complete
 		onProgress?.(50);
 
-		// Create database record
+		// Create database record, uploading the audio file with it
 		const uploadedAt = new Date().toISOString();
-		const recordingData = {
+		const { data, error: dbError } = await createRecording({
 			title: item.title.trim() || "Namnlös inspelning",
 			author: item.author.trim() || null,
 			type: item.type,
 			description: item.description.trim() || null,
-			duration: uploadResult.duration || item.duration,
-			file_url: uploadResult.url,
-			file_size: uploadResult.file.size,
+			duration: prepared.duration || item.duration,
+			file: prepared.file,
+			file_size: prepared.file.size,
 			uploaded_filename:
-				uploadResult.wasConverted && uploadResult.originalFile
-					? getFilenameWithDate(new File([new Blob()], uploadResult.originalFile.name))
-					: getFilenameWithDate(uploadResult.file),
+				prepared.wasConverted && prepared.originalFile
+					? getFilenameWithDate(new File([new Blob()], prepared.originalFile.name))
+					: getFilenameWithDate(prepared.file),
 			uploaded_at: uploadedAt,
-			uploaded_by: user?.id || null,
+			uploaded_by: currentUserId(),
 			edited_at: uploadedAt,
-			edited_by: user?.id || null,
-		};
+			edited_by: currentUserId(),
+		});
 
-		const { data, error: dbError } = await supabase
-			.from("recordings")
-			.insert(recordingData)
-			.select()
-			.single();
-
-		if (dbError) throw dbError;
+		if (dbError || !data) throw dbError || new Error("Uppladdning misslyckades");
 
 		// Report completion
 		onProgress?.(100);

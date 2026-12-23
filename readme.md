@@ -3,7 +3,13 @@
 
 # Uddebo Radio Client
 
-A community-driven web radio platform where anyone can upload and share audio recordings. Built with Svelte, TypeScript, and Supabase, this application provides a simple and accessible way for communities to create and broadcast their own radio content.
+A community-driven web radio platform where anyone can upload and share audio recordings. Built with Svelte, TypeScript, and PocketBase, this application provides a simple and accessible way for communities to create and broadcast their own radio content.
+
+## Backend
+
+All data, files and admin accounts live in a PocketBase server at `https://pocketbase.radio.uddebo.se`. Set `VITE_POCKETBASE_URL` when building to use another server. The collections are `recordings`, `broadcast_programs`, `visitor_stats` and `users`.
+
+Files (audio, cover images and captions) are stored as file fields on the records, the client turns them into the `file_url`, `cover_url` and `captions_url` described below.
 
 ## Database structure
 
@@ -19,7 +25,7 @@ An recording is an audio file with the following related metadata:
 - uploaded_by (optional): the uuid of the user who uploaded the recording, set only if signed in user when uploading
 - duration: the duration of the recording in seconds
 - file_size: the size of the recording in bytes
-- file_url: the url of the audio file in Supabase Storage, also used for streaming
+- file: the audio file, stored on the recording in PocketBase and exposed to the client as `file_url`, also used for streaming
 - title (optional): a given descriptive name of the recording
 - author (optional): a given name to display as the author of the recording
 - description (optional): a longer textual description of the recording to display in the media player
@@ -54,6 +60,6 @@ Only admin users can create, edit, or delete broadcast programs.
 
 ## Admin users
 
-As of now all users are admin users, and authenticate using their email address though Supabase. 
+As of now all users are admin users, and authenticate using their email address and password through the `users` collection in PocketBase.
 
-Its not possible to add admin users through the client gui, they have to be added through the Supabase dashboard.
+Its not possible to add admin users through the client gui, they have to be added through the PocketBase dashboard.

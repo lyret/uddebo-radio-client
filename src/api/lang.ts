@@ -1,4 +1,4 @@
-import type { RecordingType } from "./supabase/types";
+import type { RecordingType } from "./pocketbase";
 
 /**
  * Swedish translations for RecordingType enum values

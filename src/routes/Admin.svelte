@@ -17,7 +17,7 @@
 	async function signOutHandler() {
 		const { error } = await authenticationStore.signOut();
 		if (error) {
-			toast.error("Fel vid utloggning: " + error.message);
+			toast.error("Fel vid utloggning");
 		} else {
 			toast.success("Hej då!");
 		}
@@ -82,7 +82,7 @@
 							<strong>{$authenticationStore.email}</strong>
 							<br />
 							<small
-								>Konto skapat: {new Date($authenticationStore.created_at).toLocaleDateString(
+								>Konto skapat: {new Date(String($authenticationStore.created).replace(" ", "T")).toLocaleDateString(
 									"sv-SE"
 								)}</small
 							>

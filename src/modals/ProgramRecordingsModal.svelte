@@ -15,7 +15,7 @@
 	import { toast } from "svelte-sonner";
 
 	import type { BroadcastProgram, Recording } from "@/api";
-	import { supabase } from "@/api";
+	import { listRecordings, updateRecording, updateProgram } from "@/api";
 	import { draggable, dropzone, sortable, arrayMove, type DragData } from "@/api/dndWrapper";
 	import { getSwedishRecordingType } from "@/api/lang";
 	import { analyzeAudioLevels, normalizeAndEncode } from "@/api/audioProcessing";
@@ -138,11 +138,11 @@
 	async function loadRecordings() {
 		loadingRecordings = true;
 		try {
-			const { data, error } = await supabase
-				.from("recordings")
-				.select("*")
-				.not("okey_at", "is", null)
-				.order("title", { ascending: true });
+			const { data, error } = await listRecordings({
+				status: "ok",
+				sortField: "title",
+				sortOrder: "asc",
+			});
 
 			if (error) throw error;
 			allRecordings = data || [];
@@ -236,36 +236,22 @@
 				// Convert to MP3
 				const mp3Blob = await convertAudioToMp3FromBlob(blob, `${recording.title}_normalized.mp3`);
 
-				// Upload the normalized file
-				const fileName = `normalized_${recording.id}_${Date.now()}.mp3`;
-				const { error: uploadError } = await supabase.storage
-					.from("audio")
-					.upload(fileName, mp3Blob, {
-						contentType: "audio/mpeg",
-						upsert: false,
-					});
+				// Replace the audio file of the recording with the normalized one
+				const normalizedFile = new File([mp3Blob], `normalized_${recording.id}.mp3`, {
+					type: "audio/mpeg",
+				});
+				const { data: updated, error: updateError } = await updateRecording(recording.id, {
+					file: normalizedFile,
+					file_size: normalizedFile.size,
+				});
 
-				if (uploadError) throw uploadError;
-
-				// Update the recording with the new file URL
-				const {
-					data: { publicUrl },
-				} = supabase.storage.from("audio").getPublicUrl(fileName);
-
-				const { error: updateError } = await supabase
-					.from("recordings")
-					.update({
-						file_url: publicUrl,
-						edited_at: new Date().toISOString(),
-					})
-					.eq("id", recording.id);
-
-				if (updateError) throw updateError;
+				if (updateError || !updated) throw updateError || new Error("Uppladdning misslyckades");
+				const publicUrl = updated.file_url;
 
 				// Update local recording data
 				const recordingIndex = allRecordings.findIndex((r) => r.id === recording.id);
 				if (recordingIndex !== -1) {
-					allRecordings[recordingIndex].file_url = publicUrl;
+					allRecordings[recordingIndex] = updated;
 				}
 
 				// Re-analyze the normalized audio
@@ -295,21 +281,10 @@
 
 		loading = true;
 		try {
-			const {
-				data: { user },
-			} = await supabase.auth.getUser();
-
 			// Extract just the IDs from the selected recordings
 			const recordingIds = selectedRecordings.map((r) => r.id);
 
-			const { error } = await supabase
-				.from("broadcast_programs")
-				.update({
-					recordings: recordingIds,
-					edited_at: new Date().toISOString(),
-					edited_by: user?.id || null,
-				})
-				.eq("id", program.id);
+			const { error } = await updateProgram(program.id, { recordings: recordingIds });
 
 			if (error) throw error;
 

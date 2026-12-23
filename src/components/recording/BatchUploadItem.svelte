@@ -3,7 +3,7 @@
 	import { FileAudio, Check, AlertCircle, X } from "lucide-svelte";
 	import { formatFileSize } from "@/api/upload";
 	import { getAllSwedishRecordingTypes } from "@/api/lang";
-	import type { RecordingType } from "@/api/supabase/types";
+	import type { RecordingType } from "@/api/pocketbase";
 
 	export let id: string;
 	export let file: File;
