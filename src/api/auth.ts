@@ -34,7 +34,9 @@ function _createAuthStore() {
 			// a session that is no longer accepted is cleared
 			if (pb.authStore.isValid) {
 				try {
-					await pb.collection("users").authRefresh();
+					// An empty body is sent since the server rejects a request
+					// without a content type
+					await pb.collection("users").authRefresh({ body: {} });
 				} catch (error) {
 					const status = (error as { status?: number })?.status;
 					if (status === 401 || status === 403 || status === 404) {
