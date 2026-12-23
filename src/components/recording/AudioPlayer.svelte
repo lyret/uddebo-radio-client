@@ -289,9 +289,6 @@
 			// Auto-apply suggested gain
 			if (audioAnalysis.suggestedGainDb !== 0) {
 				volumeAdjustment = audioAnalysis.suggestedGainDb;
-				if (gainNode && audioContext) {
-					updateGainNode(gainNode, volumeAdjustment, audioContext);
-				}
 			}
 		} catch (error) {
 			console.error("Failed to analyze audio levels:", error);
